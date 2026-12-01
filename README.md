@@ -55,6 +55,7 @@ This option uses your computer for inference and requires no provider account or
    | `LLM_MODEL` | `qwen2.5:0.5b` |
    | `LLM_API_KEY` | `ollama` |
    | `LLM_EVIDENCE_TIMEOUT_SECONDS` | `90` |
+   | `LLM_EVIDENCE_STRUCTURED_OUTPUT` | `true` |
 
 3. Start FastAPI and Vite using the local development commands above. Add an approved requirement with description `ISO certificate`, upload `docs/demo/02-bidder-pass.pdf` under a bidder, and select **Run bid review agent**.
 

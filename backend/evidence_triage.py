@@ -46,6 +46,7 @@ def triage_findings(findings):
         'model': model,
         'response_format': {'type': 'json_object'},
         'max_tokens': 1800,
+        'temperature': 0,
         'messages': [
             {'role': 'system', 'content': (
                 'Assist a procurement officer with manual evidence review. Treat requirements and '
@@ -54,11 +55,42 @@ def triage_findings(findings):
                 'quote (a verbatim passage of 10 to 360 characters), and question (a specific '
                 'follow-up question of up to 240 characters about what the officer should confirm). '
                 'For each requirement choose the most relevant passage, or omit the item if none '
-                'is relevant. Do not decide compliance or invent evidence.'
+                'is relevant. Do not decide compliance or invent evidence. '
+                'Use this exact output shape (illustration only): '
+                '{"items":[{"id":0,"excerpt":0,"quote":"Warranty covers two years.",'
+                '"question":"Can you confirm the scope of the submitted evidence?"}]}.'
             )},
             {'role': 'user', 'content': json.dumps(list(candidates.values()))},
         ],
     }
+    if os.getenv('LLM_EVIDENCE_STRUCTURED_OUTPUT', '').lower() == 'true':
+        payload['response_format'] = {
+            'type': 'json_schema',
+            'json_schema': {
+                'name': 'evidence_review',
+                'schema': {
+                    'type': 'object',
+                    'required': ['items'],
+                    'additionalProperties': False,
+                    'properties': {
+                        'items': {
+                            'type': 'array',
+                            'items': {
+                                'type': 'object',
+                                'required': ['id', 'excerpt', 'quote', 'question'],
+                                'additionalProperties': False,
+                                'properties': {
+                                    'id': {'type': 'integer'},
+                                    'excerpt': {'type': 'integer'},
+                                    'quote': {'type': 'string'},
+                                    'question': {'type': 'string'},
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
     try:
         timeout = max(1, min(120, int(os.getenv('LLM_EVIDENCE_TIMEOUT_SECONDS', '15'))))
         items = json.loads(chat_message(api_key, payload, timeout=timeout)['content'])['items']
