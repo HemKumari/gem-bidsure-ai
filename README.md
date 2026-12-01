@@ -48,6 +48,8 @@ From the repository root, use [.env.example](.env.example) as a template for an 
 
 The review endpoint is `POST /api/tenders/{tid}/bidders/{bid}/review-agent` and requires the tender owner's bearer token.
 
+For a second walkthrough with an expired certificate, an exact-threshold bid, and missing evidence, use the [Bid Review Agent demo files](docs/demo-agent/README.md).
+
 ## Optional local LLM with Ollama
 
 Install [Ollama](https://ollama.com/download), start it on its default loopback address, and run `ollama pull qwen2.5:0.5b`. Run Ollama and the native FastAPI backend on the same computer. Set these variables in the backend's shell before starting it.
