@@ -18,6 +18,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to postgresql+psycopg connection string}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
       FRONTEND_ORIGIN: http://localhost:5173
+      ENABLE_LLM_EVIDENCE_REVIEW: ${ENABLE_LLM_EVIDENCE_REVIEW:-false}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
     depends_on:
       db:
         condition: service_healthy

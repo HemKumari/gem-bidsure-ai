@@ -9,6 +9,7 @@ type AgentResult = {
     explanation: string;
     category_prediction?: { category: string };
     evidence: Evidence[];
+    ai_evidence?: { document: string; page: number; quote: string; question: string };
   }[];
   certificate_checks: {
     document: string;
@@ -58,6 +59,12 @@ export default function BidReviewAgent({ analyze }: Props) {
         <strong>{finding.status}</strong>
         {finding.category_prediction && <p>Suggested category {finding.category_prediction.category}</p>}
         <p>{finding.explanation}</p>
+        {finding.ai_evidence && <div>
+          <h5>AI-highlighted evidence</h5>
+          <p>{finding.ai_evidence.document} · page {finding.ai_evidence.page}</p>
+          <blockquote>{finding.ai_evidence.quote}</blockquote>
+          <p><strong>Suggested question</strong> {finding.ai_evidence.question}</p>
+        </div>}
         {finding.evidence.map((page, pageIndex) => <details key={pageIndex}>
           <summary>{page.name} · page {page.page}</summary>
           <pre>{page.content}</pre>
