@@ -28,3 +28,15 @@ The Render Blueprint uses the existing `gem-bidsure-db` instance in Singapore an
 Run `python backend/evaluate_model.py` with the backend dependencies installed to reproduce the category model evaluation against the bundled synthetic held-out split. The classifier suggests categories during draft extraction and evidence verification. Compliance findings use the existing evidence retrieval and review rules.
 
 The supplied split contains 96 training and 48 test examples across four categories. The archived classifier achieved 100% accuracy and 1.00 macro F1. Test templates differ from training templates and reuse the same subject terms. These scores do not establish performance on real tender documents or measure the accuracy of compliance decisions.
+
+## Bid review agent
+
+In the compliance workbench, select a bidder and choose **Run bid review agent**. The agent checks which inputs are available, verifies approved requirements against readable bidder pages, screens declared expiry dates, and suggests follow-up with document and page references. It can screen dates while requirements await approval.
+
+The run is advisory and read-only. Use **Run verification** to save findings for the existing report exports. Officers remain responsible for reviewing evidence and making procurement decisions.
+
+To enable AI evidence review, set `ENABLE_LLM_EVIDENCE_REVIEW=true` and set `LLM_API_KEY` as a server-side secret on Render. The agent defaults to OpenAI GPT-4.1 mini. Set `LLM_MODEL` to override it. If you use `LLM_BASE_URL`, the OpenAI-compatible provider must support JSON mode.
+
+Enable this setting only when your provider is authorized to receive the selected tender requirement text and bidder document excerpts. For up to eight manual-review findings per run, the agent batches up to three excerpts per finding into one request. The backend checks that each quotation appears in the supplied excerpt and attaches the original document and page. Reviewers see the highlighted passage and a suggested question alongside the existing finding. Any entries beyond the batch limit still receive local verification. If the provider is unavailable, local verification and expiry screening still return results.
+
+API: `POST /api/tenders/{tid}/bidders/{bid}/review-agent` with the signed-in tender owner's bearer token.

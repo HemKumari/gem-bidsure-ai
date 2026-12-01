@@ -1,12 +1,12 @@
 """Additional review, extraction, and audit endpoints for the BidSure MVP."""
 import json
 import uuid
-from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from requirements_ai import extract_requirements
 from verification import expiry_findings
+from review_agent import review_bid
 
 
 def build_router(engine, user, owned, check_bidder):
@@ -52,11 +52,32 @@ def build_router(engine, user, owned, check_bidder):
             c.execute(text('INSERT INTO requirements VALUES (:i,:t,:p)'),{'i':rid,'t':tid,'p':json.dumps(req)})
             log(c,tid,uid,'requirement_approved',rid)
         return {'id':rid,'approved':True}
+    def bidder_pages(c, tid, bid):
+        return [
+            dict(row) for row in c.execute(text(
+                'SELECT d.id AS document,d.name,e.page,e.content FROM evidence e '
+                'JOIN documents d ON d.id=e.document JOIN bid_docs b ON b.document=d.id '
+                'WHERE b.bidder=:b AND d.tender=:t ORDER BY d.id,e.page'
+            ), {'b': bid, 't': tid}).mappings()
+        ]
+
+    @router.post('/api/tenders/{tid}/bidders/{bid}/review-agent')
+    def run_review_agent(tid: str, bid: str, uid=Depends(user)):
+        with engine.connect() as c:
+            check_bidder(c, tid, bid, uid)
+            requirements = [
+                json.loads(row.payload) for row in c.execute(text(
+                    'SELECT payload FROM requirements WHERE tender=:t ORDER BY id'
+                ), {'t': tid})
+            ]
+            pages = bidder_pages(c, tid, bid)
+        return review_bid(requirements, pages)
+
     @router.get('/api/tenders/{tid}/bidders/{bid}/certificate-checks')
     def certificates(tid:str,bid:str,uid=Depends(user)):
         with engine.connect() as c:
             check_bidder(c,tid,bid,uid)
-            pages=[dict(r) for r in c.execute(text('SELECT d.name,e.page,e.content FROM evidence e JOIN documents d ON d.id=e.document JOIN bid_docs b ON b.document=d.id WHERE b.bidder=:b'),{'b':bid}).mappings()]
+            pages=bidder_pages(c,tid,bid)
         return {'findings':expiry_findings(pages),'note':'Dates are extracted from submitted documents; issuing-authority authenticity is NOT verified.'}
     @router.post('/api/tenders/{tid}/bidders/{bid}/reviews')
     def review(tid:str,bid:str,v:Review,uid=Depends(user)):

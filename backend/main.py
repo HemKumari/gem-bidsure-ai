@@ -4,7 +4,6 @@ from fastapi.security import HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
-from category_model import classify_requirement
 from pydantic import BaseModel
 from pwdlib import PasswordHash
 import jwt, fitz
@@ -98,7 +97,7 @@ def search(tid:str,q:str,uid=Depends(user)):
  with engine.connect() as c:
   owned(c,tid,uid); return [dict(r) for r in c.execute(text('SELECT d.name,e.page,e.content FROM evidence e JOIN documents d ON d.id=e.document WHERE d.tender=:t AND LOWER(e.content) LIKE :q LIMIT 20'),dict(t=tid,q='%'+q.lower()+'%')).mappings()]
 
-from verification import verify
+from verification import evaluate_requirements
 from fastapi.responses import StreamingResponse
 from io import BytesIO
 from openpyxl import Workbook
@@ -150,7 +149,7 @@ def run_verification(tid:str,bid:str,uid=Depends(user)):
   check_bidder(c,tid,bid,uid);pages=[dict(r) for r in c.execute(text('SELECT d.name,e.page,e.content FROM evidence e JOIN documents d ON d.id=e.document JOIN bid_docs b ON b.document=d.id WHERE b.bidder=:b'),dict(b=bid)).mappings()]
  reqs=list_requirements(tid,uid)
  if not reqs or not pages:raise HTTPException(400,'Add requirements and bidder documents first')
- results=[dict(requirement=r['description'],category_prediction=classify_requirement(r['description']),**verify(r,pages)) for r in reqs]
+ results=evaluate_requirements(reqs,pages)
  with engine.begin() as c:
   c.execute(text('DELETE FROM findings WHERE bidder=:b'),dict(b=bid))
   for r in results:c.execute(text('INSERT INTO findings VALUES (:i,:b,:p)'),dict(i=str(uuid.uuid4()),b=bid,p=json.dumps(r)))
