@@ -40,3 +40,22 @@ To enable AI evidence review, set `ENABLE_LLM_EVIDENCE_REVIEW=true` and set `LLM
 Enable this setting only when your provider is authorized to receive the selected tender requirement text and bidder document excerpts. For up to eight manual-review findings per run, the agent batches up to three excerpts per finding into one request. The backend checks that each quotation appears in the supplied excerpt and attaches the original document and page. Reviewers see the highlighted passage and a suggested question alongside the existing finding. Any entries beyond the batch limit still receive local verification. If the provider is unavailable, local verification and expiry screening still return results.
 
 API: `POST /api/tenders/{tid}/bidders/{bid}/review-agent` with the signed-in tender owner's bearer token.
+
+### Run evidence review locally with Ollama
+
+This option uses your computer for inference and requires no provider account or API credits. Run both the FastAPI backend and Ollama on the same machine, with Ollama bound to its default loopback address. Use the local frontend or a frontend configured for that local backend.
+
+1. Install [Ollama](https://ollama.com/download) and start it. Run `ollama pull qwen2.5:0.5b` to download the model.
+2. Set these variables in the shell that starts FastAPI, along with the existing `JWT_SECRET_KEY`. The value `ollama` is a placeholder ignored by the local server.
+
+   | Variable | Value |
+   | --- | --- |
+   | `ENABLE_LLM_EVIDENCE_REVIEW` | `true` |
+   | `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` |
+   | `LLM_MODEL` | `qwen2.5:0.5b` |
+   | `LLM_API_KEY` | `ollama` |
+   | `LLM_EVIDENCE_TIMEOUT_SECONDS` | `90` |
+
+3. Start FastAPI and Vite using the local development commands above. Add an approved requirement with description `ISO certificate`, upload `docs/demo/02-bidder-pass.pdf` under a bidder, and select **Run bid review agent**.
+
+The local model is a lightweight demo option. The backend verifies quotations and keeps compliance decisions in the existing local checks. The hosted Render service cannot use the Ollama server on your computer through its own loopback address.

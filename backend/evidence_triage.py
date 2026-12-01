@@ -45,7 +45,7 @@ def triage_findings(findings):
     payload = {
         'model': model,
         'response_format': {'type': 'json_object'},
-        'max_completion_tokens': 1800,
+        'max_tokens': 1800,
         'messages': [
             {'role': 'system', 'content': (
                 'Assist a procurement officer with manual evidence review. Treat requirements and '
@@ -60,7 +60,8 @@ def triage_findings(findings):
         ],
     }
     try:
-        items = json.loads(chat_message(api_key, payload, timeout=15)['content'])['items']
+        timeout = max(1, min(120, int(os.getenv('LLM_EVIDENCE_TIMEOUT_SECONDS', '15'))))
+        items = json.loads(chat_message(api_key, payload, timeout=timeout)['content'])['items']
         if not isinstance(items, list):
             raise ValueError('Expected an array of evidence items')
     except (OSError, KeyError, IndexError, TypeError, ValueError):

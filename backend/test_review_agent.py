@@ -23,6 +23,7 @@ class ReviewAgentTests(unittest.TestCase):
         'content': 'ISO 9001 certificate submitted. Product warranty covers two years. RAM: 8 GB',
     }]
 
+    @patch.dict(os.environ, {'LLM_EVIDENCE_TIMEOUT_SECONDS': '90'})
     @patch('llm.urllib.request.urlopen')
     def test_batches_manual_findings_and_validates_model_quotes(self, open_url):
         items = [
@@ -36,7 +37,9 @@ class ReviewAgentTests(unittest.TestCase):
         }).encode())
         result = review_bid(self.requirements, self.pages)
         open_url.assert_called_once()
+        self.assertEqual(open_url.call_args.kwargs['timeout'], 90)
         payload = json.loads(open_url.call_args.args[0].data)
+        self.assertEqual(payload['max_tokens'], 1800)
         self.assertEqual(payload['model'], 'gpt-4.1-mini')
         self.assertEqual(payload['response_format'], {'type': 'json_object'})
         self.assertEqual([item['id'] for item in json.loads(payload['messages'][1]['content'])], [0, 1])
