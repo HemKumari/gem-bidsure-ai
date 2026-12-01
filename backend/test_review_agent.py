@@ -53,6 +53,15 @@ class ReviewAgentTests(unittest.TestCase):
         self.assertEqual(numeric['status'], 'NON-COMPLIANT')
         self.assertNotIn('ai_evidence', numeric)
 
+    @patch.dict(os.environ, {'LLM_EVIDENCE_STRUCTURED_OUTPUT': 'true'})
+    @patch('evidence_triage.chat_message', return_value={'content': '{"items":[]}'})
+    def test_local_model_can_request_structured_output(self, chat):
+        review_bid(self.requirements, self.pages)
+        response_format = chat.call_args.args[1]['response_format']
+        self.assertEqual(response_format['type'], 'json_schema')
+        item = response_format['json_schema']['schema']['properties']['items']['items']
+        self.assertEqual(item['required'], ['id', 'excerpt', 'quote', 'question'])
+
     @patch('evidence_triage.chat_message', side_effect=URLError('unavailable'))
     def test_provider_error_preserves_local_findings(self, chat):
         result = review_bid(self.requirements, self.pages)
