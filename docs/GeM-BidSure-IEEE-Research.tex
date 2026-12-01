@@ -1,0 +1,168 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs,amsmath,microtype}
+\usepackage{balance}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Evidence-Grounded Technical Bid Review with GeM BidSure AI},pdfauthor={Hem Kumari, Ayush Dobriyal, Dushyanth Ravi Varma Nadimpalli, Sarva Meher Raj}}
+\setlength{\emergencystretch}{1.5em}
+
+\newcommand{\authorcell}[2]{%
+\begin{minipage}[t]{.44\textwidth}
+\centering
+\normalsize #1\par
+\small
+School of Computing and Artificial Intelligence\par
+Lovely Professional University\par
+Phagwara, Punjab, India\par
+\href{mailto:#2}{#2}
+\end{minipage}}
+\title{Evidence-Grounded Technical Bid Review\\with GeM BidSure AI}
+\author{\begin{tabular}{@{}cc@{}}
+\authorcell{Hem Kumari}{kumarihem2005@gmail.com} &
+\authorcell{Ayush Dobriyal}{ayushdob123@gmail.com}\\[.75em]
+\authorcell{Dushyanth Ravi Varma Nadimpalli}{ndrvarma2006@gmail.com} &
+\authorcell{Sarva Meher Raj}{meherrajsarva@gmail.com}
+\end{tabular}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Technical procurement review requires reviewers to find supporting evidence, compare explicitly stated values, and distinguish missing or conflicting information from numeric shortfalls. GeM BidSure AI implements this workflow over uploaded tender and bidder PDFs. It combines reviewer-approved requirements, page-level BM25 retrieval, deterministic numeric comparisons, and declared-expiry screening. A trained classifier suggests requirement categories. The Bid Review Agent returns advisory findings, page citations, and follow-up actions. Optional local Qwen2.5 inference proposes a quotation and a review question for selected manual-review findings, with the server checking the quotation against the supplied excerpt. An authenticated evaluation on three synthetic tenders and ten bidder submissions reproduced all 20 specified requirement-level outcomes and both declared-expiry outcomes. The category classifier scored 100\% accuracy and 1.00 macro F1 on 48 synthetic descriptions with held-out templates and shared subject terms. In a subject-held-out stress test, six fresh fits yielded 45.8\% pooled accuracy and 0.396 macro F1. These results establish behavior on the tested fixtures. Decision accuracy, retrieval coverage, and review-time savings on operational tenders remain unmeasured.
+\end{abstract}
+\begin{IEEEkeywords}
+bid evaluation, e-procurement, evidence retrieval, BM25, human review, language models
+\end{IEEEkeywords}
+
+\section{Introduction}
+Technical bid review can require tracing a proposed finding across specifications, catalog pages, and supporting certificates. A submission may satisfy a numeric requirement and still need follow-up on a supporting certificate. An empty search result can also reflect vocabulary mismatch or a poor scan. The review interface must convey these differences and let reviewers inspect the supporting text.
+
+Government e-Marketplace provides the procurement context for this work \cite{gem}. GeM BidSure AI is a standalone web prototype for reviewing uploaded documents. Reviewers approve requirements and remain responsible for interpreting findings and making procurement decisions. The application has no direct GeM integration or certificate issuer connection.
+
+This study describes a pipeline that links findings to bidder pages, evaluates requirement-level behavior under incomplete and conflicting evidence, and examines a bounded language-model role for manual review. The evaluation treats classification, rule execution, and quote highlighting as distinct tasks.
+
+\section{System design}
+The React and TypeScript workbench manages tenders, bidder submissions, requirements, and reports. Vercel serves the frontend built with Vite. FastAPI provides the application endpoints, SQLAlchemy manages database access, and the hosted API uses PostgreSQL on Render. SQLite supports local execution. The database retains uploaded PDF bytes and extracted page text. Request authentication and tender ownership checks scope bidder data to the associated tender owner. The implementation is available at a pinned source revision \cite{source}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=2.6mm,
+ block/.style={draw=MidnightBlue,rounded corners=2pt,fill=MidnightBlue!6,
+ text width=7cm,align=center,inner sep=4pt,font=\footnotesize},
+ arrow/.style={-{Stealth[length=2mm]},draw=MidnightBlue}]
+\node[block] (a) {Upload tender and bidder PDFs};
+\node[block,below=of a] (b) {Extract page text and approve tender requirements};
+\node[block,below=of b] (c) {Retrieve bidder pages and evaluate approved rules};
+\node[block,below=of c] (d) {Screen declared dates and assemble cited findings};
+\node[block,below=of d] (e) {Inspect findings and optionally save them for export};
+\draw[arrow] (a)--(b); \draw[arrow] (b)--(c); \draw[arrow] (c)--(d); \draw[arrow] (d)--(e);
+\end{tikzpicture}
+\caption{Document review workflow. Optional model assistance annotates selected manual-review findings after the local checks.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Page text and requirements}
+PyMuPDF extracts text page by page. If a page yields no text, the application attempts optical character recognition using English Tesseract data when available \cite{ocr}. Pages remaining unreadable are surfaced as an input issue. Reviewers can approve candidate requirements extracted from tender text or add requirements manually. Numeric rules specify a metric, threshold, unit, and comparison operator. The web form exposes a minimum threshold, and the API also supports maximum and equality comparisons.
+
+The bundled scikit-learn classifier uses term frequency--inverse document frequency features and logistic regression \cite{sklearn}. It suggests one of four categories: certificate, experience, financial, or technical. The category helps organize the findings. The approved rule and retrieved evidence determine the comparison outcome.
+
+\subsection{Retrieval and rule evaluation}
+For each approved requirement, BM25 ranks the text of the associated bidder's pages \cite{bm25}. Each retrieved page retains its original document name and one-based page number. The verifier searches the retrieved text for a numeric value adjacent to the requested metric and unit. For a minimum rule with a single observed value \(v\) and threshold \(t\), the comparison is compliant when \(v\geq t\). The maximum and equality rules apply their respective operators.
+
+A value below the minimum produces a non-compliant result for that requirement. Multiple matching values that disagree require manual review. Retrieved text without a suitable numeric value also requires manual review. A missing status indicates that retrieval found no matching evidence. The reviewer should consider document availability, terminology, and scan quality before interpreting such a result.
+
+\subsection{Review agent and expiry screening}
+The Bid Review Agent reports the available requirements, readable pages, and input gaps. It runs evidence checks when the inputs are present and separately screens readable pages for explicitly declared expiry dates. For a date \(d\) and review date \(r\), the agent marks the date as expired when \(d<r\). The finding records the document and page. Date screening can run while requirements await approval and tests what the document declares.
+
+The workflow in Fig.~\ref{fig:flow} separates inspection from persistence. The agent returns findings and follow-up without saving verification results. The verification action stores requirement findings for PDF and XLSX export.
+
+\section{Optional language-model triage}
+The local configuration supports Qwen2.5 \cite{qwen} through an OpenAI-compatible endpoint. The backend sends a bounded batch containing at most eight manual-review requirements, at most three excerpts per requirement, and at most 1,800 characters per excerpt. The response identifies a candidate requirement and excerpt and proposes a short quotation and a follow-up question. Compatible runtimes can constrain the output using a JSON schema.
+
+The backend validates the requirement and excerpt references, checks length constraints, and verifies that the quotation appears in the selected excerpt after whitespace normalization. It attaches the document name and page from the retrieval result. Invalid entries are omitted. Quote validation establishes textual provenance. The reviewer must still judge whether the excerpt supports the requirement and whether the question is useful. The model receives instructions to treat PDF passages as untrusted text and cannot change rule statuses or save findings.
+
+If the model is disabled, times out, or returns no usable item, the deterministic findings remain available. The public deployment uses the rule-based path. An operator can run inference on the same machine as the local backend. An external endpoint requires authorization to receive the selected requirements and excerpts.
+
+\section{Evaluation}
+\subsection{Experimental design}
+We exercised the application through authenticated API requests against a fresh local SQLite database. The sample pack contains synthetic projector, shredder, and air purifier tenders and ten fictional bidder PDFs \cite{samples}. Two requirements per tender were entered manually using the fixture guide. This procedure isolates rule and review behavior from automatic draft extraction quality.
+
+For each bidder, we checked the no-document state, uploaded its PDF, and compared the resulting statuses and expiry flags with the fixture expectations. The projector conflict case checked both page citations. For the expired-certificate case, we inspected whether the agent left the saved findings empty, ran verification, and requested both export formats. The category classifier was evaluated separately on its bundled held-out descriptions.
+
+\subsection{Functional outcomes}
+All 20 requirement outcomes agreed with their fixture expectations (Table~\ref{tab:results}). The projector conflict was flagged for manual review because the submitted brightness values differed across pages 1 and 2. Its warranty satisfied the threshold. The shredder with exactly 18 sheets of capacity and a 25-minute duty cycle met both lower bounds. The submission describing duty cycle as extended operation required manual review.
+
+The air purifier cases produced one expired declared date and one declared date that had not passed, both cited on page~2. The bidder with no certificate evidence produced no date finding. Both report formats were returned for the saved expired-certificate scenario.
+
+\begin{table}[htbp]
+\centering
+\caption{Requirement outcomes on ten synthetic bids}
+\label{tab:results}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Tender & Bids & C & NC & MR & M \\
+\midrule
+Classroom projectors & 4 & 5 & 1 & 1 & 1 \\
+Office shredders & 3 & 4 & 1 & 1 & 0 \\
+Air purifiers & 3 & 2 & 1 & 2 & 1 \\
+\midrule
+Total & 10 & 11 & 3 & 4 & 2 \\
+\bottomrule
+\end{tabular}
+
+\vspace{.3em}
+\parbox{.98\columnwidth}{\footnotesize C: compliant. NC: non-compliant. MR: needs manual review. M: missing. Counts refer to individual requirements.}
+\end{table}
+
+\subsection{Classifier split and stress test}
+The corpus contains 144 synthetic descriptions derived from 24 procurement subject terms and six wording templates. Each of the four categories has six subject terms. Four templates supply 96 training descriptions (66.7\%), and two templates supply 48 test descriptions (33.3\%). Each class contributes 24 training and 12 test descriptions. No complete descriptions are shared across the splits. All 24 subject terms occur in both sets, and no separate validation split is used. The fitted TF--IDF vocabulary has 174 unigram and bigram features.
+
+The packaged classifier correctly labeled all 48 descriptions, with precision, recall, and F1 of 1.00 for every class. A direct lookup of the subject terms in the training vocabulary also correctly labeled all 48 descriptions. This baseline shows that the bundled split can be solved by recognizing a familiar term in unfamiliar sentence wording.
+
+A separate stress test excluded subject terms from training. In each of six folds, one term per class was removed from the four training templates and evaluated in the two test templates. Each fresh fit used 80 descriptions and evaluated eight. Every subject term was held out once, yielding 48 pooled predictions. The model correctly labeled 22 descriptions (45.8\%) with a pooled macro F1 of 0.396. Table~\ref{tab:classifier} presents the two protocols. The stress test isolates the effect of unfamiliar subject terms within the synthetic corpus. The results do not estimate real-world accuracy.
+
+\begin{table}[!t]
+\centering
+\caption{Category classification under two synthetic test protocols}
+\label{tab:classifier}
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Protocol & Correct & Accuracy & Macro F1 \\
+\midrule
+Template holdout & 48/48 & 100.0\% & 1.000 \\
+Subject holdout & 22/48 & 45.8\% & 0.396 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Local model observations}
+A local Qwen2.5 0.5B check through llama.cpp returned an ISO certificate quotation that the backend verified on a synthetic bidder PDF. Two additional multi-page certificate fixtures yielded no verifiable highlight in the observed trials. These observations demonstrate the annotation path and its fallback. They do not quantify model accuracy, citation recall, or review efficiency.
+
+\balance
+\section{Limitations and future work}
+\textbf{Evidence coverage.} Keyword ranking can miss paraphrases, and scan or extraction errors can hide relevant text. Numeric matching depends on recognizable adjacent metrics and units. Future evaluation should annotate supporting pages independently and report Recall@\(\!k\), citation precision, and errors under incomplete or contradictory evidence. Unit normalization and table-aware extraction are candidates for improvement.
+
+\textbf{Data and deployment.} The functional fixtures are small and synthetic, and synchronous processing can limit responsiveness on long documents. An evaluation with authorized reviewers should split data by tender or product family and compare assisted and manual review using adjudicated outcomes. Useful measurements include review time, missed evidence, reviewer agreement, and false compliant findings.
+
+\textbf{Governance.} Declared-date screening cannot authenticate certificates. Authorized issuer lookup, role-based approvals, and decision audit trails require separate validation. Local inference keeps the model call on the operator's machine when configured with a loopback endpoint. Future tests should evaluate quotation acceptance and question relevance separately and include adversarial instructions embedded in PDF text.
+
+\section{Conclusion}
+GeM BidSure AI links approved tender requirements to evidence on bidder pages. Explicit rules handle numeric comparisons and declared expiry dates. Optional local inference can assist with review questions and cited passages. The synthetic evaluation covered threshold boundaries, conflicting values, missing evidence, page citations, and exports. Establishing review-time gains and reliability on operational bids requires a separate study on authorized documents.
+
+\section*{Data and code availability}
+The pinned source revision includes the classifier, evaluation script, backend tests, and application configuration \cite{source}. The synthetic pack provides the PDFs, setup steps, and expected findings \cite{samples}. The hosted demonstration is available at \href{https://gem-bidsure-ai.vercel.app/}{gem-bidsure-ai.vercel.app}. Reproduce the classifier evaluation with \texttt{python backend/evaluate\_model.py} from the repository root.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{gem} Government e-Marketplace, Government e-Marketplace. [Online]. Available: \url{https://gem.gov.in/}
+\bibitem{source} H. Kumari et al., GeM BidSure AI source code and evaluation artifacts, GitHub, revision 46a9677. [Online]. \href{https://github.com/HemKumari/gem-bidsure-ai/tree/46a9677cfb0a2f2c93160e5ce48b24cccbfce075}{Repository snapshot}.
+\bibitem{ocr} R. Smith, An overview of the Tesseract OCR engine, in \emph{Proc. ICDAR}, 2007, pp. 629--633, doi: \href{https://doi.org/10.1109/ICDAR.2007.4376991}{10.1109/ICDAR.2007.4376991}.
+\bibitem{sklearn} F. Pedregosa et al., Scikit-learn: Machine learning in Python, \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011. \href{https://jmlr.org/papers/v12/pedregosa11a.html}{Article}.
+\bibitem{bm25} S. Robertson and H. Zaragoza, The probabilistic relevance framework: BM25 and beyond, \emph{Found. Trends Inf. Retr.}, vol. 3, no. 4, pp. 333--389, 2009, doi: \href{https://doi.org/10.1561/1500000019}{10.1561/1500000019}.
+\bibitem{qwen} A. Yang et al., Qwen2.5 technical report, arXiv:2412.15115, 2024. \href{https://arxiv.org/abs/2412.15115}{Article}.
+\bibitem{samples} GeM BidSure AI, Synthetic demo pack, GitHub, revision 4d252fe. [Online]. \href{https://raw.githubusercontent.com/HemKumari/gem-bidsure-ai/4d252fedcd7ca634b1fd4f53102276bb7f1de3ec/docs/GeM-BidSure-Synthetic-Demo-Pack.zip}{PDF fixtures and expected outcomes}.
+\end{thebibliography}
+\end{document}
