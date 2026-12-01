@@ -33,6 +33,10 @@ The supplied split contains 96 training and 48 test examples across four categor
 
 In the compliance workbench, select a bidder and choose **Run bid review agent**. The agent checks which inputs are available, verifies approved requirements against readable bidder pages, screens declared expiry dates, and suggests follow-up with document and page references. It can screen dates while requirements await approval.
 
-The run is advisory and read-only. Use **Run verification** to save findings for the existing report exports. The agent uses the project's local classifier and evidence retrieval tools and requires no LLM API key. Officers remain responsible for reviewing evidence and making procurement decisions.
+The run is advisory and read-only. Use **Run verification** to save findings for the existing report exports. Officers remain responsible for reviewing evidence and making procurement decisions.
+
+To enable LLM tool selection on Render, set `LLM_API_KEY` as a server-side secret. The agent defaults to OpenAI GPT-4.1 mini and accepts a model override through `LLM_MODEL`. Set `LLM_BASE_URL` only to use another OpenAI-compatible provider that supports function calling.
+
+When both checks are available, the model receives aggregate counts and chooses which check to run first. Both checks run locally, and the first check's findings are prioritized in the follow-up list. The provider receives counts only. If the key is missing or the provider call fails, the agent uses a fixed check order. The agent never asks the model to determine compliance.
 
 API: `POST /api/tenders/{tid}/bidders/{bid}/review-agent` with the signed-in tender owner's bearer token.
