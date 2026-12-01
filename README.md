@@ -28,3 +28,11 @@ The Render Blueprint uses the existing `gem-bidsure-db` instance in Singapore an
 Run `python backend/evaluate_model.py` with the backend dependencies installed to reproduce the category model evaluation against the bundled synthetic held-out split. The classifier suggests categories during draft extraction and evidence verification. Compliance findings use the existing evidence retrieval and review rules.
 
 The supplied split contains 96 training and 48 test examples across four categories. The archived classifier achieved 100% accuracy and 1.00 macro F1. Test templates differ from training templates and reuse the same subject terms. These scores do not establish performance on real tender documents or measure the accuracy of compliance decisions.
+
+## Bid review agent
+
+In the compliance workbench, select a bidder and choose **Run bid review agent**. The agent checks which inputs are available, verifies approved requirements against readable bidder pages, screens declared expiry dates, and suggests follow-up with document and page references. It can screen dates while requirements await approval.
+
+The run is advisory and read-only. Use **Run verification** to save findings for the existing report exports. The agent uses the project's local classifier and evidence retrieval tools and requires no LLM API key. Officers remain responsible for reviewing evidence and making procurement decisions.
+
+API: `POST /api/tenders/{tid}/bidders/{bid}/review-agent` with the signed-in tender owner's bearer token.
