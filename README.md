@@ -1,62 +1,84 @@
-# GeM BidSure AI — milestone 1
-Development foundation, not production-ready. Python 3.11+ and Node 20+.
+# GeM BidSure AI
 
-Backend (from backend directory):
-```
+A procurement review prototype for checking bidder PDFs against tender requirements. The workbench extracts draft requirements for approval, retrieves evidence with document and page references, compares numeric thresholds, screens declared expiry dates, and exports saved findings as PDF or XLSX.
+
+[Hosted demo](https://gem-bidsure-ai.vercel.app/) · [API documentation](https://gem-bidsure-api.onrender.com/docs) · [Demo kit](docs/GeM-BidSure-AI-Demo-Kit.zip) · [Research paper](docs/GeM-BidSure-AI-IEEE-Research-Paper.pdf) · [Presentation](docs/GeM-BidSure-AI-Presentation.pptx)
+
+The hosted demo uses rule-based review. Optional local Qwen inference can highlight evidence and suggest follow-up questions. Reviewers remain responsible for interpreting findings and making procurement decisions. Use synthetic or authorized documents.
+
+## Run locally
+
+The project uses Python 3.12 and Node.js 22 in CI. Run the backend and frontend in separate terminals.
+
+**Backend**
+
+```bash
+cd backend
 python -m venv .venv
-# activate .venv using your OS command
+source .venv/bin/activate
 pip install -r requirements.txt
+export JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+uvicorn main:app --reload
 ```
-Set JWT_SECRET_KEY to a strong random value in your shell (PowerShell: `$env:JWT_SECRET_KEY = (python -c "import secrets; print(secrets.token_hex(32))")`). Then run `uvicorn main:app --reload`.
 
-Frontend (separate terminal, frontend directory): `npm install` then `npm run dev`. Open http://localhost:5173. API docs: http://localhost:8000/docs.
+On PowerShell, activate with `.\.venv\Scripts\Activate.ps1` and set the secret with `$env:JWT_SECRET_KEY = (python -c "import secrets; print(secrets.token_hex(32))")`. The backend defaults to SQLite and serves API docs at http://localhost:8000/docs. Optional OCR for image-only PDF pages requires Tesseract with English language data.
 
-Register with a 12-character password, sign in, create a tender, upload a text PDF and search page evidence. SQLite and local file storage persist across restarts. PostgreSQL can be selected with DATABASE_URL=postgresql+psycopg://... .
+**Frontend**
 
-Limitations: synchronous PDF processing, keyword search only, per-user isolation rather than full RBAC, no OCR, bidder entities, AI, reports, migrations, malware scanning, production deployment or calibrated evaluation yet. Do not upload confidential procurement data. No live GeM integration. Dependencies and runtime integration have not been tested in this environment.
+```bash
+cd frontend
+npm ci
+npm run dev
+```
 
-## Extended MVP
-Select a tender, enter approved requirements, create a bidder, upload bidder PDFs and run verification. Numeric rules support min/max/eq through API; UI exposes minimum. Optional Tesseract OCR requires installed Tesseract language data. Optional LLM_API_KEY, LLM_MODEL and LLM_BASE_URL enable advisory summaries; document excerpts are sent to that provider, so use synthetic data unless authorized. Reports export PDF/XLSX. This is not production ready: synchronous processing, lexical retrieval, no issuer authentication, no formal approval workflow, no RBAC or cloud deployment. Run `python -m unittest test_verification` from backend. Frontend and full integration not tested.
+Open http://localhost:5173. The frontend defaults to the local API. To override it, set `VITE_API_URL` before starting Vite.
 
-## V3 deployment preparation
-Includes ranked BM25 retrieval, optional local embeddings (install sentence-transformers separately), draft requirement extraction, certificate expiry screening, human review records, and audit/analytics endpoints. Five synthetic unit tests pass. No official GeM corpus or trained classifier is included. Upload only synthetic or authorized data. PostgreSQL Docker Compose configuration requires a URL-encoded password in DATABASE_URL (host `db`), POSTGRES_PASSWORD, and a random JWT_SECRET_KEY. Run `docker compose up --build`, then run the frontend locally as above. For Render use backend Dockerfile, set DATABASE_URL and JWT_SECRET_KEY, and set FRONTEND_ORIGIN to the deployed Vercel origin. On Vercel choose frontend as root and set VITE_API_URL to the deployed backend origin. No live deployment has been verified. Local embeddings are optional and not installed by default; document processing is synchronous. Uploaded original files are not durable on ephemeral cloud storage; extracted text is stored in the database. Not approved for real procurement decisions.
+### PostgreSQL with Docker Compose
 
-## Hosted deployment and classifier evaluation
+From the repository root, use [.env.example](.env.example) as a template for an untracked `.env`. Set a random `JWT_SECRET_KEY`, a `POSTGRES_PASSWORD`, and a matching `DATABASE_URL` such as `postgresql+psycopg://bidsure:PASSWORD@db:5432/bidsure`. URL-encode the password in the connection string if it contains reserved characters. Run `docker compose up --build` and start the frontend as shown above.
 
-The Render Blueprint uses the existing `gem-bidsure-db` instance in Singapore and generates the authentication secret. The Vercel project builds from `frontend` and needs `VITE_API_URL` set to the Render backend origin. Set `FRONTEND_ORIGIN` on Render to the production Vercel origin. Uploaded PDFs and extracted text are stored in the database.
+## Try the bidder review
 
-Run `python backend/evaluate_model.py` with the backend dependencies installed to reproduce the category model evaluation against the bundled synthetic held-out split. The classifier suggests categories during draft extraction and evidence verification. Compliance findings use the existing evidence retrieval and review rules.
+1. Register with a password of at least 12 characters, sign in, and create a tender.
+2. Upload the [demo tender](docs/demo/01-tender.pdf) to the tender's document repository. Select **Extract requirements** and approve the ISO certificate draft.
+3. Add a requirement with description `Minimum RAM 16 GB`, metric `RAM`, minimum threshold `16`, and unit `GB`.
+4. Create two bidders and upload the [32 GB submission](docs/demo/02-bidder-pass.pdf) and [8 GB submission](docs/demo/03-bidder-fail.pdf) under the respective bidders.
+5. Select each bidder and choose **Run bid review agent**. The RAM check should meet the threshold for the 32 GB bid and flag the 8 GB bid. The ISO requirement calls for manual review with cited evidence.
+6. To save findings for PDF or XLSX export, choose **Run verification** for that bidder. The Bid Review Agent itself returns an advisory result without saving findings.
 
-The supplied split contains 96 training and 48 test examples across four categories. The archived classifier achieved 100% accuracy and 1.00 macro F1. Test templates differ from training templates and reuse the same subject terms. These scores do not establish performance on real tender documents or measure the accuracy of compliance decisions.
+The review endpoint is `POST /api/tenders/{tid}/bidders/{bid}/review-agent` and requires the tender owner's bearer token.
 
-## Bid review agent
+## Optional local LLM with Ollama
 
-In the compliance workbench, select a bidder and choose **Run bid review agent**. The agent checks which inputs are available, verifies approved requirements against readable bidder pages, screens declared expiry dates, and suggests follow-up with document and page references. It can screen dates while requirements await approval.
+Install [Ollama](https://ollama.com/download), start it on its default loopback address, and run `ollama pull qwen2.5:0.5b`. Run Ollama and the native FastAPI backend on the same computer. Set these variables in the backend's shell before starting it.
 
-The run is advisory and read-only. Use **Run verification** to save findings for the existing report exports. Officers remain responsible for reviewing evidence and making procurement decisions.
+| Variable | Value |
+| --- | --- |
+| `ENABLE_LLM_EVIDENCE_REVIEW` | `true` |
+| `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` |
+| `LLM_MODEL` | `qwen2.5:0.5b` |
+| `LLM_API_KEY` | `ollama` |
+| `LLM_EVIDENCE_TIMEOUT_SECONDS` | `90` |
+| `LLM_EVIDENCE_STRUCTURED_OUTPUT` | `true` |
 
-To enable AI evidence review, set `ENABLE_LLM_EVIDENCE_REVIEW=true` and set `LLM_API_KEY` as a server-side secret on Render. The agent defaults to OpenAI GPT-4.1 mini. Set `LLM_MODEL` to override it. If you use `LLM_BASE_URL`, the OpenAI-compatible provider must support JSON mode.
+Ollama ignores the placeholder key. Inference runs on your computer and uses no paid API. The model receives up to three excerpts each for up to eight manual-review findings. The API checks that the quote appears in the supplied excerpt before displaying it with its source page. If inference fails, the workbench still returns its rule-based findings.
 
-Enable this setting only when your provider is authorized to receive the selected tender requirement text and bidder document excerpts. For up to eight manual-review findings per run, the agent batches up to three excerpts per finding into one request. The backend checks that each quotation appears in the supplied excerpt and attaches the original document and page. Reviewers see the highlighted passage and a suggested question alongside the existing finding. Any entries beyond the batch limit still receive local verification. If the provider is unavailable, local verification and expiry screening still return results.
+Compose also forwards these settings. A container needs an endpoint it can reach, so the loopback URL above is for the native backend. The public Render backend cannot reach an Ollama process on your computer through its own loopback address.
 
-API: `POST /api/tenders/{tid}/bidders/{bid}/review-agent` with the signed-in tender owner's bearer token.
+## Hosting
 
-### Run evidence review locally with Ollama
+Vercel builds the `frontend` directory with `VITE_API_URL` set to the Render API origin. Render builds the `backend` directory with its Dockerfile and uses `DATABASE_URL`, `JWT_SECRET_KEY`, and `FRONTEND_ORIGIN`. The API uses `/health` for readiness. Uploaded PDF bytes and extracted text are stored in the database.
 
-This option uses your computer for inference and requires no provider account or API credits. Run both the FastAPI backend and Ollama on the same machine, with Ollama bound to its default loopback address. Use the local frontend or a frontend configured for that local backend.
+An administrator can separately enable hosted model inference with `ENABLE_LLM_EVIDENCE_REVIEW=true` and a server-side provider key. The backend defaults to GPT-4.1 mini and supports an OpenAI-compatible endpoint through `LLM_BASE_URL`. Enable hosted inference only with authorization to send selected requirement text and bidder excerpts to that provider.
 
-1. Install [Ollama](https://ollama.com/download) and start it. Run `ollama pull qwen2.5:0.5b` to download the model.
-2. Set these variables in the shell that starts FastAPI, along with the existing `JWT_SECRET_KEY`. The value `ollama` is a placeholder ignored by the local server.
+## Tests and classifier evaluation
 
-   | Variable | Value |
-   | --- | --- |
-   | `ENABLE_LLM_EVIDENCE_REVIEW` | `true` |
-   | `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` |
-   | `LLM_MODEL` | `qwen2.5:0.5b` |
-   | `LLM_API_KEY` | `ollama` |
-   | `LLM_EVIDENCE_TIMEOUT_SECONDS` | `90` |
-   | `LLM_EVIDENCE_STRUCTURED_OUTPUT` | `true` |
+```bash
+(cd backend && python -m unittest discover -v)
+(cd frontend && npm ci && npm run build)
+python backend/evaluate_model.py
+```
 
-3. Start FastAPI and Vite using the local development commands above. Add an approved requirement with description `ISO certificate`, upload `docs/demo/02-bidder-pass.pdf` under a bidder, and select **Run bid review agent**.
+The bundled classifier suggests requirement categories. Its archived evaluation achieved 100% accuracy and 1.00 macro F1 on a synthetic split with 96 training and 48 held-out examples across four categories. These scores do not measure accuracy on real tender documents or compliance decisions.
 
-The local model is a lightweight demo option. The backend verifies quotations and keeps compliance decisions in the existing local checks. The hosted Render service cannot use the Ollama server on your computer through its own loopback address.
+The prototype processes PDFs synchronously and uses per-tender ownership. It has no live GeM integration or certificate issuer authentication. The expiry check screens dates declared in the submitted text.
